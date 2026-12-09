@@ -3,11 +3,206 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hola Builder Day</title>
-  <link rel="stylesheet" href="estilo.css">
+  <title>Muro de emociones</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: #E2725B;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px 48px; }
+    h1 { font-size: 3rem; text-align: center; margin: 0 0 8px; }
+    .sub { text-align: center; margin: 0 0 24px; font-size: 1.1rem; }
+
+    .formulario {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 32px;
+    }
+    .emojis { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .emojis button {
+      font-size: 2.2rem;
+      background: rgba(255, 255, 255, 0.25);
+      border: 3px solid transparent;
+      border-radius: 50%;
+      width: 68px; height: 68px;
+      cursor: pointer;
+    }
+    .emojis button:hover { background: rgba(255, 255, 255, 0.4); }
+    .emojis button.elegido { border-color: white; background: rgba(255, 255, 255, 0.5); }
+
+    .fila { display: flex; gap: 10px; }
+    .fila input {
+      flex: 1;
+      font-size: 1rem;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+    }
+    .fila button {
+      font-size: 1rem;
+      font-weight: bold;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 10px;
+      background: white;
+      color: #B5472F;
+      cursor: pointer;
+    }
+    .fila button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .contador { text-align: right; font-size: 0.85rem; margin-top: 6px; }
+    #aviso { min-height: 1.4em; margin-top: 8px; font-weight: bold; }
+
+    h2 { margin: 0 0 12px; }
+    #muro { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+    .tarjeta {
+      background: white;
+      color: #4a2a22;
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+    }
+    .tarjeta .e { font-size: 2.6rem; }
+    .tarjeta .m { margin: 8px 0; word-wrap: break-word; min-height: 1.2em; }
+    .tarjeta .f { font-size: 0.75rem; color: #8a6358; }
+    .vacio { grid-column: 1 / -1; text-align: center; }
+    footer { text-align: center; margin-top: 40px; font-size: 1rem; }
+  </style>
 </head>
 <body>
-  <h1>Hola Builder Day</h1>
-  <p>Hecho por Adame</p>
+  <main>
+    <h1>Muro de emociones</h1>
+    <p class="sub">¿Cómo te sientes hoy?</p>
+
+    <section class="formulario">
+      <div class="emojis" id="emojis"></div>
+      <div class="fila">
+        <input id="mensaje" type="text" maxlength="80" placeholder="Cuéntanos en pocas palabras (opcional)">
+        <button id="enviar">Enviar</button>
+      </div>
+      <div class="contador"><span id="cuenta">0</span>/80</div>
+      <div id="aviso"></div>
+    </section>
+
+    <h2>Lo que sienten todos</h2>
+    <section id="muro"><p class="vacio">Cargando…</p></section>
+
+    <footer>Hecho por Adame</footer>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Datos de conexión (la clave "publishable" está pensada para usarse en páginas públicas)
+    const SUPABASE_URL = "https://tcfhgugmqwodrhvxjomc.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_-__xdiwSA4YYRHPS7qRq_g_zr5rildn";
+    // Si la librería no se pudo descargar (sin internet), la página sigue mostrándose
+    const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    const EMOJIS = ["😀", "🥰", "😢", "😡", "😰", "😴"];
+    let elegido = null;
+
+    const $emojis = document.getElementById("emojis");
+    const $mensaje = document.getElementById("mensaje");
+    const $cuenta = document.getElementById("cuenta");
+    const $enviar = document.getElementById("enviar");
+    const $aviso = document.getElementById("aviso");
+    const $muro = document.getElementById("muro");
+
+    EMOJIS.forEach(function (e) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = e;
+      b.addEventListener("click", function () {
+        elegido = e;
+        Array.from($emojis.children).forEach(function (x) {
+          x.classList.toggle("elegido", x === b);
+        });
+        $aviso.textContent = "";
+      });
+      $emojis.appendChild(b);
+    });
+
+    $mensaje.addEventListener("input", function () {
+      $cuenta.textContent = $mensaje.value.length;
+    });
+
+    function aviso(texto) { $aviso.textContent = texto; }
+
+    async function cargarMuro() {
+      if (!db) {
+        $muro.innerHTML = "";
+        const p = document.createElement("p");
+        p.className = "vacio";
+        p.textContent = "No se pudo conectar con Supabase. Revisa tu conexión a internet.";
+        $muro.appendChild(p);
+        return;
+      }
+      const r = await db.from("emociones")
+        .select("emoji, mensaje, creado_en")
+        .order("creado_en", { ascending: false })
+        .limit(100);
+
+      if (r.error) {
+        $muro.innerHTML = "";
+        const p = document.createElement("p");
+        p.className = "vacio";
+        p.textContent = "No se pudo cargar el muro. ¿Ya creaste la tabla en Supabase?";
+        $muro.appendChild(p);
+        return;
+      }
+
+      $muro.innerHTML = "";
+      if (r.data.length === 0) {
+        const p = document.createElement("p");
+        p.className = "vacio";
+        p.textContent = "Aún no hay nada. ¡Sé la primera persona en compartir!";
+        $muro.appendChild(p);
+        return;
+      }
+
+      r.data.forEach(function (fila) {
+        const t = document.createElement("div");
+        t.className = "tarjeta";
+        const e = document.createElement("div");
+        e.className = "e";
+        e.textContent = fila.emoji;
+        const m = document.createElement("div");
+        m.className = "m";
+        m.textContent = fila.mensaje || "";
+        const f = document.createElement("div");
+        f.className = "f";
+        f.textContent = new Date(fila.creado_en).toLocaleString("es");
+        t.append(e, m, f);
+        $muro.appendChild(t);
+      });
+    }
+
+    $enviar.addEventListener("click", async function () {
+      if (!elegido) { aviso("Primero elige un emoji."); return; }
+      if (!db) { aviso("Sin conexión con Supabase."); return; }
+      $enviar.disabled = true;
+      aviso("Enviando…");
+
+      const texto = $mensaje.value.trim().slice(0, 80);
+      const r = await db.from("emociones").insert({ emoji: elegido, mensaje: texto || null });
+
+      $enviar.disabled = false;
+      if (r.error) {
+        aviso("No se pudo enviar. Intenta de nuevo.");
+        return;
+      }
+      aviso("¡Enviado! Gracias por compartir.");
+      $mensaje.value = "";
+      $cuenta.textContent = "0";
+      cargarMuro();
+    });
+
+    cargarMuro();
+    setInterval(cargarMuro, 15000); // se actualiza solo cada 15 segundos
+  </script>
 </body>
 </html>
